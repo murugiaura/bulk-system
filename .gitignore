@@ -1,0 +1,27 @@
+# Secrets: never commit these
+.env
+.env.*
+!.env.example
+
+# Contact data is personal data
+*.csv
+*.xlsx
+*.xls
+
+# Python
+venv/
+__pycache__/
+*.pyc
+*.sqlite3
+
+# Node
+node_modules/
+dist/
+.vite/
+
+# Editors, OS, logs
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+*.log

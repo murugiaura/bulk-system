@@ -1,0 +1,23 @@
+:root {
+  --navy-900: #0b2a4a;
+  --navy-800: #0f3558;
+  --navy-700: #16436b;
+  --green-500: #1fa463;
+  --green-600: #188a53;
+  --bg: #f4f7fb;
+  --text: #16253b;
+  --muted: #64748b;
+  --sidebar-w: 280px;
+  --sidebar-w-collapsed: 80px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+a { text-decoration: none; color: inherit; }
+button { font-family: inherit; cursor: pointer; border: none; background: none; }

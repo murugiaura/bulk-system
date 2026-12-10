@@ -1,0 +1,14 @@
+.app-main {
+  margin-left: var(--sidebar-w);
+  min-height: 100vh;
+  transition: margin-left 0.25s ease;
+}
+.app-shell.is-collapsed .app-main { margin-left: var(--sidebar-w-collapsed); }
+
+.app-content { padding: 32px; }
+
+@media (max-width: 900px) {
+  .app-main,
+  .app-shell.is-collapsed .app-main { margin-left: 0; }
+  .app-content { padding: 20px 16px; }
+}
