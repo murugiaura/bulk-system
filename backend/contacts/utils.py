@@ -16,3 +16,13 @@ def normalize_kenyan_phone(value):
         return "+254" + cleaned
 
     return None
+
+def phone_search_digits(search):
+    """The digits to look for inside stored +254... numbers.
+    '0722 000', '254722000' and '+254 722 000' all give '722000'."""
+    digits = re.sub(r"\D", "", str(search))
+    if digits.startswith("254"):
+        digits = digits[3:]
+    elif digits.startswith("0"):
+        digits = digits[1:]
+    return digits

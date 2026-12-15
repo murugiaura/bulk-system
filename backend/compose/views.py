@@ -11,8 +11,22 @@ from .models import Message, MessageRecipient
 from .services import create_message, dispatch_message, fail_message, message_report
 from .tasks import send_message_task
 from .validation import validate_send_request
+from django.db import transaction
 
 RecipientStatus = MessageRecipient.Status
+def start_sending(message):
+    """Hand a message to the background worker, or send it right now."""
+    if settings.COMPOSE_SEND_IN_BACKGROUND:
+        try:
+            send_message_task.delay(message.id)  # a worker picks it up
+        except Exception:
+            fail_message(
+                message,
+                "Could not start the background sender. Is Redis running?",
+                retryable=True,  # it never reached the provider, so retrying is safe
+            )
+    else:
+        dispatch_message(message)  # send now, inside this request
 
 
 class ComposePreviewView(APIView):
@@ -46,16 +60,11 @@ class ComposeSendView(APIView):
 
         message = create_message(request.user, request.data["message"], result)
 
-        if settings.COMPOSE_SEND_IN_BACKGROUND:
-            try:
-                send_message_task.delay(message.id)  # a worker picks it up
-            except Exception:
-                fail_message(
-                    message,
-                    "Could not start the background sender. Is Redis running?",
-                )
-        else:
-            dispatch_message(message)  # send now, inside this request
+        message = create_message(request.user, request.data["message"], result)
+        start_sending(message)
+
+        message.refresh_from_db()
+        return Response(message_report(message), status=201)
 
         message.refresh_from_db()
         return Response(message_report(message), status=201)
@@ -112,3 +121,44 @@ class DeliveryReportView(APIView):
         recipient.save()
 
         return Response(status=200)
+    
+    
+class MessageRetryView(APIView):
+    """Sends again to recipients the provider never accepted. Cannot create duplicates."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        with transaction.atomic():
+            # Lock the message so two quick clicks can't both start a retry
+            message = get_object_or_404(Message.objects.select_for_update(), pk=pk)
+
+            if message.status in (Message.Status.QUEUED, Message.Status.SENDING):
+                return Response({"detail": "This message is still being sent."}, status=409)
+
+            requeued = message.recipients.filter(
+                status=RecipientStatus.FAILED, retryable=True
+            ).update(
+                status=RecipientStatus.QUEUED,
+                retryable=False,
+                failure_reason="",
+                provider_status="",
+                provider_status_code=None,
+                provider_message_id=None,
+                cost="",
+                updated_at=timezone.now(),
+            )
+            if requeued == 0:
+                return Response(
+                    {"detail": "There are no recipients that can safely be retried."},
+                    status=400,
+                )
+
+            message.status = Message.Status.QUEUED
+            message.error = ""
+            message.completed_at = None
+            message.save(update_fields=["status", "error", "completed_at"])
+
+        start_sending(message)
+        message.refresh_from_db()
+        return Response(message_report(message))   

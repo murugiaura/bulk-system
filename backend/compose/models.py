@@ -31,6 +31,10 @@ class Message(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["status"]),
+            models.Index(fields=["-created_at"]),
+        ]
 
     def __str__(self):
         return f"Message {self.id} ({self.status})"
@@ -65,12 +69,14 @@ class MessageRecipient(models.Model):
     failure_reason = models.CharField(max_length=255, blank=True)
     submitted_at = models.DateTimeField(null=True, blank=True)
     delivered_at = models.DateTimeField(null=True, blank=True)
+    retryable = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["message", "phone"], name="unique_phone_per_message")
         ]
+        indexes = [models.Index(fields=["message", "status"])]
 
     def __str__(self):
         return f"{self.phone} ({self.status})"

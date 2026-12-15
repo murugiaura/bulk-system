@@ -12,7 +12,7 @@ from .gateway import (
 )
 from .models import Message, MessageRecipient
 
-BATCH_SIZE = 100  # numbers per request to Africa's Talking
+BATCH_SIZE = 100  # numbers per request to the provider
 RecipientStatus = MessageRecipient.Status
 
 
@@ -36,26 +36,30 @@ def create_message(user, body, validation):
         )
     return message
 
-def fail_message(message, reason):
+
+def _mark_failed(recipients, reason, retryable=False):
+    now = timezone.now()
+    for r in recipients:
+        r.status = RecipientStatus.FAILED
+        r.failure_reason = reason[:255]
+        r.retryable = retryable
+        r.updated_at = now
+    MessageRecipient.objects.bulk_update(
+        recipients, ["status", "failure_reason", "retryable", "updated_at"]
+    )
+
+
+def fail_message(message, reason, retryable=False):
     """Mark a message and all its still-queued recipients as failed."""
-    _mark_failed(list(message.recipients.filter(status=RecipientStatus.QUEUED)), reason)
+    _mark_failed(list(message.recipients.filter(status=RecipientStatus.QUEUED)), reason, retryable)
     message.status = Message.Status.FAILED
     message.error = reason
     message.completed_at = timezone.now()
     message.save(update_fields=["status", "error", "completed_at"])
 
 
-def _mark_failed(recipients, reason):
-    now = timezone.now()
-    for r in recipients:
-        r.status = RecipientStatus.FAILED
-        r.failure_reason = reason[:255]
-        r.updated_at = now
-    MessageRecipient.objects.bulk_update(recipients, ["status", "failure_reason", "updated_at"])
-
-
 def dispatch_message(message):
-    """Send every queued recipient through Africa's Talking, in batches."""
+    """Send every queued recipient through the SMS provider, in batches."""
     message.status = Message.Status.SENDING
     message.save(update_fields=["status"])
 
@@ -65,15 +69,17 @@ def dispatch_message(message):
     for start in range(0, len(pending), BATCH_SIZE):
         batch = pending[start:start + BATCH_SIZE]
 
-        # After "insufficient balance", don't keep trying the remaining batches
+        # After "insufficient balance", don't keep trying the remaining batches.
+        # These were never sent, so they can safely be retried later.
         if stop_reason:
-            _mark_failed(batch, stop_reason)
+            _mark_failed(batch, stop_reason, retryable=True)
             continue
 
         by_phone = {r.phone: r for r in batch}
         try:
             results, provider_summary = send_sms(list(by_phone), message.body)
         except GatewayError as exc:
+            # We can't be sure the provider didn't accept the batch, so not retryable
             _mark_failed(batch, str(exc))
             continue
 
@@ -95,6 +101,7 @@ def dispatch_message(message):
             else:
                 r.status = RecipientStatus.FAILED
                 r.failure_reason = FAILURE_MESSAGES.get(code, r.provider_status or f"Provider code {code}")
+                r.retryable = code == INSUFFICIENT_BALANCE
                 if code == INSUFFICIENT_BALANCE:
                     stop_reason = FAILURE_MESSAGES[INSUFFICIENT_BALANCE]
 
@@ -109,16 +116,18 @@ def dispatch_message(message):
             batch,
             [
                 "status", "provider_status_code", "provider_status", "provider_message_id",
-                "cost", "failure_reason", "submitted_at", "updated_at",
+                "cost", "failure_reason", "retryable", "submitted_at", "updated_at",
             ],
         )
 
     # ---------- Final status of the whole message ----------
-    submitted = message.recipients.filter(status=RecipientStatus.SUBMITTED).count()
-    message.status = Message.Status.COMPLETED if submitted else Message.Status.FAILED
+    accepted = message.recipients.filter(
+        status__in=[RecipientStatus.SUBMITTED, RecipientStatus.DELIVERED]
+    ).count()
+    message.status = Message.Status.COMPLETED if accepted else Message.Status.FAILED
     if stop_reason:
         message.error = stop_reason
-    elif not submitted:
+    elif not accepted:
         first = message.recipients.filter(status=RecipientStatus.FAILED).first()
         message.error = first.failure_reason if first else "No recipients were accepted."
     message.completed_at = timezone.now()
@@ -151,7 +160,6 @@ def message_report(message):
         "encoding": message.encoding,
         "segments": message.segments,
         "counts": counts,
-        # Recipients that have been dealt with: accepted, delivered or failed
         "processed": counts["submitted"] + counts["delivered"] + counts["failed"],
         "failure_summary": [
             {"reason": g["failure_reason"] or "Unknown reason", "count": g["n"]}
