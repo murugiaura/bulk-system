@@ -26,6 +26,7 @@ AFRICASTALKING_API_KEY = os.environ.get("AT_API_KEY", "")
 AFRICASTALKING_SENDER_ID = os.environ.get("AT_SENDER_ID", "")  # empty = provider's default
 AFRICASTALKING_SANDBOX = os.environ.get("AT_SANDBOX", "true").lower() == "true"
 COMPOSE_SEND_IN_BACKGROUND = os.environ.get("COMPOSE_BACKGROUND", "false").lower() == "true"
+AFRICASTALKING_CALLBACK_TOKEN = os.environ.get("AT_CALLBACK_TOKEN", "")
 
 
 # Quick-start development settings - unsuitable for production
@@ -56,6 +57,7 @@ INSTALLED_APPS = [
     'contacts',
     'campaigns',
     'compose',
+    'dashboard',
 ]
 
 MIDDLEWARE = [

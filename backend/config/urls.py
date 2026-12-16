@@ -23,4 +23,5 @@ urlpatterns = [
     path("api/auth/", include("accounts.urls")),
     path("api/", include("contacts.urls")),
     path("api/compose/", include("compose.urls")),
+    path("api/dashboard/", include("dashboard.urls")),
 ]
