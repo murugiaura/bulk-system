@@ -1,11 +1,12 @@
 import secrets
-
+import json
 from django.conf import settings
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from .models import DeliveryReportLog, Message, MessageRecipient
 
 from .models import Message, MessageRecipient
 from .services import create_message, dispatch_message, fail_message, message_report
@@ -161,4 +162,88 @@ class MessageRetryView(APIView):
 
         start_sending(message)
         message.refresh_from_db()
-        return Response(message_report(message))   
+        return Response(message_report(message))  
+    
+ # ---------------------------------------------------------------
+# Onfon delivery reports
+# ---------------------------------------------------------------
+ONFON_DELIVERED = {"delivered", "delivrd", "deliveredtoterminal"}
+ONFON_FAILED = {"failed", "undelivered", "undeliv", "undeliverable", "rejected", "expired", "deleted"}
+
+
+def _collect_params(request):
+    """Fields from the address (?a=b) and from a POST body, whichever the provider uses."""
+    params = request.query_params.dict()
+    body = request.data
+    if hasattr(body, "dict"):  # form data
+        params.update(body.dict())
+    elif isinstance(body, dict):  # JSON
+        params.update(body)
+    return params
+
+
+def _field(params, *names):
+    """Look a field up ignoring capitals, dashes and underscores (messageId, MessageId, message_id)."""
+    simple = {str(k).lower().replace("-", "").replace("_", ""): v for k, v in params.items()}
+    for name in names:
+        value = simple.get(name)
+        if value not in (None, ""):
+            return str(value).strip()
+    return ""
+
+
+class OnfonDeliveryReportView(APIView):
+    """Receives delivery reports from Onfon. Records everything, and only changes a
+    recipient when the status clearly says delivered or failed."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request, token):
+        return self._handle(request, token)
+
+    def post(self, request, token):
+        return self._handle(request, token)
+
+    def _handle(self, request, token):
+        expected = getattr(settings, "ONFON_CALLBACK_TOKEN", "")
+        if not expected or not secrets.compare_digest(token, expected):
+            return Response(status=403)
+
+        params = _collect_params(request)
+        provider_id = _field(params, "messageid", "id")
+        status_text = _field(params, "status", "dlrstatus").lower().replace(" ", "")
+        reason = _field(params, "shortmessage", "failurereason", "errorcode", "errcode", "status")
+
+        recipient = None
+        if not provider_id:
+            outcome = "no_message_id"
+        else:
+            recipient = MessageRecipient.objects.filter(provider_message_id=provider_id).first()
+            if recipient is None:
+                outcome = "unknown_message"
+            elif recipient.status in FINAL_STATUSES:
+                outcome = "already_final"
+            elif status_text in ONFON_DELIVERED:
+                recipient.status = RecipientStatus.DELIVERED
+                recipient.delivered_at = timezone.now()
+                recipient.provider_status = "Delivered"
+                recipient.save()
+                outcome = "delivered"
+            elif status_text in ONFON_FAILED:
+                recipient.status = RecipientStatus.FAILED
+                recipient.provider_status = status_text[:50]
+                recipient.failure_reason = (reason or "Not delivered")[:255]
+                recipient.save()
+                outcome = "failed"
+            else:
+                outcome = "unrecognised_status"  # logged below, nothing changed
+
+        DeliveryReportLog.objects.create(
+            provider="onfon",
+            method=request.method,
+            payload=json.dumps(params, default=str)[:5000],
+            outcome=outcome,
+            recipient=recipient,
+        )
+        return Response(status=200)  # always acknowledge, so the provider is never left waiting    

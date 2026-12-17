@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Message, MessageRecipient
+from .models import Message, MessageRecipient,DeliveryReportLog
 
 
 class MessageRecipientInline(admin.TabularInline):
@@ -22,3 +22,13 @@ class MessageRecipientAdmin(admin.ModelAdmin):
     list_display = ("phone", "name", "status", "provider_status", "failure_reason", "message")
     list_filter = ("status",)
     search_fields = ("phone", "name", "provider_message_id")
+    
+@admin.register(DeliveryReportLog)
+class DeliveryReportLogAdmin(admin.ModelAdmin):
+    list_display = ("received_at", "provider", "method", "outcome", "recipient")
+    list_filter = ("provider", "outcome")
+    readonly_fields = [f.name for f in DeliveryReportLog._meta.fields]
+    search_fields = ("payload",)
+
+    def has_add_permission(self, request):
+        return False    

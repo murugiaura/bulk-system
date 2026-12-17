@@ -78,7 +78,7 @@ def _system_status():
         has_sender_id = bool(settings.AFRICASTALKING_SENDER_ID)
     else:
         has_sender_id = bool(getattr(settings, "ONFON_SENDER_ID", ""))
-
+    
     return {
         "provider": provider,
         "provider_name": names.get(provider, provider),

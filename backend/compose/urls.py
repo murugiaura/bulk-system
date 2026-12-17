@@ -12,7 +12,7 @@ from .views import (
     ComposeSendView,
     DeliveryReportView,
     MessageReportView,
-    MessageRetryView,
+    MessageRetryView,OnfonDeliveryReportView
 )
 
 urlpatterns = [
@@ -34,4 +34,9 @@ urlpatterns = [
     ),
     path("history/<int:pk>/retry/", MessageRetryView.as_view(), name="compose-history-retry"),
     path("delivery-reports/<str:token>/", DeliveryReportView.as_view(), name="delivery-reports"),
+        path(
+        "delivery-reports/onfon/<str:token>/",
+        OnfonDeliveryReportView.as_view(),
+        name="onfon-delivery-reports",
+    ),
 ]

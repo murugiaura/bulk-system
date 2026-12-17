@@ -80,3 +80,22 @@ class MessageRecipient(models.Model):
 
     def __str__(self):
         return f"{self.phone} ({self.status})"
+    
+    
+class DeliveryReportLog(models.Model):
+    """Every delivery report received from a provider, exactly as it arrived."""
+
+    provider = models.CharField(max_length=20)
+    method = models.CharField(max_length=6)
+    payload = models.TextField()  # the raw fields, as JSON text
+    outcome = models.CharField(max_length=40)  # delivered, failed, in_progress, unknown_message...
+    recipient = models.ForeignKey(
+        MessageRecipient, null=True, blank=True, on_delete=models.SET_NULL, related_name="report_logs"
+    )
+    received_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-received_at"]
+
+    def __str__(self):
+        return f"{self.provider} report ({self.outcome})"   
