@@ -1,6 +1,9 @@
+
 import { request, handleResponse } from "./contactsApi";
 
-const API_URL = "http://127.0.0.1:8000/api/compose/";
+const API_URL =
+  (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000/api") +
+  "/compose/";
 
 export async function previewMessage({ allContacts, contactIds, message }) {
   const res = await request(`${API_URL}preview/`, {
@@ -11,7 +14,7 @@ export async function previewMessage({ allContacts, contactIds, message }) {
       message,
     }),
   });
-  return handleResponse(res); // { is_valid, errors, summary }
+  return handleResponse(res);
 }
 
 export async function sendMessage({ allContacts, contactIds, message }) {
@@ -23,15 +26,14 @@ export async function sendMessage({ allContacts, contactIds, message }) {
       message,
     }),
   });
-  return handleResponse(res); // the message report
+  return handleResponse(res);
 }
 
 export async function getMessageReport(id) {
   return handleResponse(await request(`${API_URL}messages/${id}/`));
-
 }
 
-// Turns the history filters into URL parameters, leaving out empty ones
+// Turns history filters into URL parameters
 function historyParams({ search = "", status = "", dateFrom = "", dateTo = "" }) {
   const params = new URLSearchParams();
   if (search) params.set("search", search);
@@ -57,17 +59,29 @@ function toHistoryMessage(m) {
   };
 }
 
-export async function getMessageHistory({ page = 1, pageSize = 10, ...filters } = {}) {
+export async function getMessageHistory({
+  page = 1,
+  pageSize = 10,
+  ...filters
+} = {}) {
   const params = historyParams(filters);
   params.set("page", page);
   params.set("page_size", pageSize);
 
-  const data = await handleResponse(await request(`${API_URL}history/?${params}`));
-  return { messages: data.results.map(toHistoryMessage), count: data.count };
+  const data = await handleResponse(
+    await request(`${API_URL}history/?${params}`)
+  );
+
+  return {
+    messages: data.results.map(toHistoryMessage),
+    count: data.count,
+  };
 }
 
 export async function getHistorySummary(filters = {}) {
-  return handleResponse(await request(`${API_URL}history/summary/?${historyParams(filters)}`));
+  return handleResponse(
+    await request(`${API_URL}history/summary/?${historyParams(filters)}`)
+  );
 }
 
 function toRecipient(r) {
@@ -85,8 +99,11 @@ function toRecipient(r) {
 }
 
 export async function getMessageDetail(id) {
-  const m = await handleResponse(await request(`${API_URL}history/${id}/`));
-    return {
+  const m = await handleResponse(
+    await request(`${API_URL}history/${id}/`)
+  );
+
+  return {
     ...toHistoryMessage(m),
     completedAt: m.completed_at,
     failureSummary: m.failure_summary,
@@ -94,7 +111,10 @@ export async function getMessageDetail(id) {
   };
 }
 
-export async function getMessageRecipients(id, { page = 1, pageSize = 20, search = "", status = "" } = {}) {
+export async function getMessageRecipients(
+  id,
+  { page = 1, pageSize = 20, search = "", status = "" } = {}
+) {
   const params = new URLSearchParams({ page, page_size: pageSize });
   if (search) params.set("search", search);
   if (status) params.set("status", status);
@@ -102,28 +122,47 @@ export async function getMessageRecipients(id, { page = 1, pageSize = 20, search
   const data = await handleResponse(
     await request(`${API_URL}history/${id}/recipients/?${params}`)
   );
-  return { recipients: data.results.map(toRecipient), count: data.count };
+
+  return {
+    recipients: data.results.map(toRecipient),
+    count: data.count,
+  };
 }
-export async function downloadRecipientReport(id, { search = "", status = "" } = {}) {
+
+export async function downloadRecipientReport(
+  id,
+  { search = "", status = "" } = {}
+) {
   const params = new URLSearchParams();
   if (search) params.set("search", search);
   if (status) params.set("status", status);
 
-  const res = await request(`${API_URL}history/${id}/export/?${params}`);
-  if (!res.ok) throw new Error("Could not download the report. Please try again.");
+  const res = await request(
+    `${API_URL}history/${id}/export/?${params}`
+  );
 
-  // Turn the response into a file and click a hidden link to save it
+  if (!res.ok) {
+    throw new Error("Could not download the report. Please try again.");
+  }
+
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
+
   link.href = url;
   link.download = `message-${id}-recipients.csv`;
+
   document.body.appendChild(link);
   link.click();
   link.remove();
+
   URL.revokeObjectURL(url);
 }
 
 export async function retryMessage(id) {
-  return handleResponse(await request(`${API_URL}history/${id}/retry/`, { method: "POST" }));
+  return handleResponse(
+    await request(`${API_URL}history/${id}/retry/`, {
+      method: "POST",
+    })
+  );
 }
