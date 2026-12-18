@@ -209,3 +209,21 @@ class QueryCountTests(DashboardTestCase):
         many = self.queries()
 
         self.assertEqual(few, many)
+        
+        
+class EdgeCaseTests(DashboardTestCase):
+    def test_message_without_recipients_has_no_delivery_rate(self):
+        self.message("Empty", [])
+        data = self.get().data["messages"]
+        self.assertEqual(data["count"], 1)
+        self.assertIsNone(data["delivery_rate"])  # nothing to measure, so not 0%
+
+    def test_range_starts_at_midnight_of_the_first_day(self):
+        first_day = timezone.localdate() - timedelta(days=6)  # a 7-day range
+        start = timezone.make_aware(datetime.combine(first_day, time.min))
+        self.message("Inside", [RS.DELIVERED], created=start + timedelta(minutes=1))
+        self.message("Outside", [RS.DELIVERED], created=start - timedelta(minutes=1))
+
+        data = self.get(days=7).data
+        self.assertEqual(data["messages"]["count"], 1)
+        self.assertEqual(data["activity"][0]["recipients"], 1)  # the first bar of the chart        

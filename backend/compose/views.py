@@ -60,12 +60,7 @@ class ComposeSendView(APIView):
             )
 
         message = create_message(request.user, request.data["message"], result)
-
-        message = create_message(request.user, request.data["message"], result)
         start_sending(message)
-
-        message.refresh_from_db()
-        return Response(message_report(message), status=201)
 
         message.refresh_from_db()
         return Response(message_report(message), status=201)
