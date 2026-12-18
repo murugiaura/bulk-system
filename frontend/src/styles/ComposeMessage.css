@@ -354,3 +354,5 @@
 /* Spinning icon */
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.compose-header-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.compose-link-as-button { text-decoration: none; display: inline-block; }

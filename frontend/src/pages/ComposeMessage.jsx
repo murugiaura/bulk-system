@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Send, Info, AlertCircle } from "lucide-react";
 import { getContactSummary } from "../services/contactsApi";
 import { previewMessage, sendMessage, getMessageReport } from "../services/composeApi";
@@ -9,6 +9,7 @@ import RecipientSelector from "../components/compose/RecipientSelector";
 import MessageEditor from "../components/compose/MessageEditor";
 import ConfirmSendModal from "../components/compose/ConfirmSendModal";
 import "../styles/ComposeMessage.css";
+
 
 export default function ComposeMessage() {
   const location = useLocation();
@@ -173,11 +174,16 @@ export default function ComposeMessage() {
   return (
     <div className="compose-page">
       {/* ---------- Header ---------- */}
-      <div className="compose-header">
-        <h1>Compose Message</h1>
-        <p className="compose-subtitle">
-          Choose your recipients, write your message and send it as SMS.
-        </p>
+            <div className="compose-header compose-header-row">
+        <div>
+          <h1>Compose Message</h1>
+          <p className="compose-subtitle">
+            Choose your recipients, write your message and send it as SMS.
+          </p>
+        </div>
+        <Link to="/messages" className="compose-btn-outline compose-link-as-button">
+          Message history
+        </Link>
       </div>
 
       <div className="compose-grid">
