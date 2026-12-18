@@ -1,6 +1,6 @@
 import { request, handleResponse } from "./contactsApi";
 
-const API_URL = "http://127.0.0.1:8000/api/compose/";
+const API_URL = (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000/api") + "/compose/";
 
 export async function previewMessage({ allContacts, contactIds, message }) {
   const res = await request(`${API_URL}preview/`, {
